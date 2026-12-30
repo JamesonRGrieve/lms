@@ -593,3 +593,15 @@ class TestKeepQuizCompletionOnPassingPatch(BaseTestUtils):
 		self.assertEqual(
 			self._stored(), {"enforce_quiz_passing": "1", "enforce_open_ended_quiz_passing": "1"}
 		)
+
+	def test_switches_stored_as_zero_are_turned_on(self):
+		# A real upgrade does not leave the switches absent from Singles: saving LMS
+		# Settings (which storing enforce_quiz_completion does) persists every Check field,
+		# so an untouched switch is already stored as "0", not missing. The patch must
+		# still turn both on where completion gating is on.
+		for field in PASSING_FIELDS:
+			frappe.db.set_single_value("LMS Settings", field, 0)
+		keep_quiz_completion_on_passing.execute()
+		self.assertEqual(
+			self._stored(), {"enforce_quiz_passing": "1", "enforce_open_ended_quiz_passing": "1"}
+		)
