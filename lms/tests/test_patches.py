@@ -17,6 +17,7 @@ from lms.patches.v2_0 import (
 	keep_quiz_completion_on_passing,
 	migrate_raven_rule_vocabulary,
 	repair_program_member_rows,
+	seed_sidebar_items,
 	set_submission_course_and_batch,
 	share_enrollment,
 )
@@ -595,12 +596,19 @@ class TestKeepQuizCompletionOnPassingPatch(BaseTestUtils):
 		)
 
 	def test_switches_stored_as_zero_are_turned_on(self):
-		# A real upgrade does not leave the switches absent from Singles: saving LMS
-		# Settings (which storing enforce_quiz_completion does) persists every Check field,
-		# so an untouched switch is already stored as "0", not missing. The patch must
-		# still turn both on where completion gating is on.
-		for field in PASSING_FIELDS:
-			frappe.db.set_single_value("LMS Settings", field, 0)
+		# The real upgrade stores the "0"; the test does not write it by hand.
+		# set_course_progress_defaults (patch 114) turns enforce_quiz_completion on
+		# (setUp stands in for it); seed_sidebar_items (patch 119) then saves LMS Settings,
+		# and that save persists the two new passing switches as "0" -- they are unset Check
+		# fields, so they are stored, not absent. keep_quiz_completion_on_passing (patch 135)
+		# runs next and finds them stored. The sidebar rows are emptied first because
+		# seed_sidebar_items returns without saving when every built-in row is already present.
+		frappe.db.delete("LMS Sidebar Item", {"parent": "LMS Settings"})
+		frappe.clear_document_cache("LMS Settings", "LMS Settings")
+		seed_sidebar_items.execute()
+		self.assertEqual(
+			self._stored(), {"enforce_quiz_passing": "0", "enforce_open_ended_quiz_passing": "0"}
+		)
 		keep_quiz_completion_on_passing.execute()
 		self.assertEqual(
 			self._stored(), {"enforce_quiz_passing": "1", "enforce_open_ended_quiz_passing": "1"}
